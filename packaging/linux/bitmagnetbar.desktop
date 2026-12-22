@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=BitMagnetBar
+Comment=Self-contained BitMagnet DHT crawler & PostgreSQL tray manager
+Exec=BitMagnetBar
+Icon=bitmagnetbar
+Terminal=false
+Categories=Network;P2P;
+Keywords=torrent;dht;magnet;crawler;bitmagnet;
+StartupNotify=false

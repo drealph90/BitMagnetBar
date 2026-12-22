@@ -1,62 +1,74 @@
 # BitMagnetBar
 
 [![CI](https://github.com/drealph90/BitMagnetBar/actions/workflows/ci.yml/badge.svg)](https://github.com/drealph90/BitMagnetBar/actions/workflows/ci.yml)
-![Platform](https://img.shields.io/badge/macOS-13.0%2B-blue)
+![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-blue)
 ![Architecture](https://img.shields.io/badge/arch-arm64%20%7C%20x86__64-lightgrey)
 ![License](https://img.shields.io/badge/license-MIT-green)
 
-A self-contained native macOS menu bar application that bundles and manages **PostgreSQL 16.16** and the **[bitmagnet](https://github.com/bitmagnet-io/bitmagnet)** DHT crawler (`http_server`, `queue_server`, and `dht_crawler`) inside a single Universal (`arm64` + `x86_64`) `.app` bundle.
+A self-contained menu bar / system tray application that bundles and manages **PostgreSQL 16.16** and the **[bitmagnet](https://github.com/bitmagnet-io/bitmagnet)** DHT crawler (`http_server`, `queue_server`, and `dht_crawler`) across **macOS**, **Windows**, and **Linux**.
 
-Designed to run out of the box on macOS 13.0 (Ventura) and later with **zero external runtime dependencies**—no Docker, no Homebrew, no system PostgreSQL, and no Go toolchain required.
+Designed to run out of the box with **zero external runtime dependencies**—no Docker, no Homebrew, no VC++ Redistributable, no system PostgreSQL, and no Go toolchain required.
 
 ---
 
 ## Features
 
-- **Native Menu Bar App (`LSUIElement`)**: Lives quietly in the macOS menu bar with a custom vector template icon that adapts to service state (`Stopped`, `Starting`, `Running`, `Stopping`, `Error`), without cluttering the Dock.
+- **Native Tray UI on Every OS**:
+  - **macOS (`13.0+`)**: Native Swift/AppKit menu bar app (`LSUIElement`) with custom vector template icon, `⌘` keyboard shortcuts, and universal (`arm64` + `x86_64`) support.
+  - **Windows (`10+`)**: Pure-Go system tray app (`x64` & `arm64`, `-H windowsgui`) with embedded multi-resolution `.ico`/manifest resources, dark/light taskbar icons, double-click Web UI launch, and no console popups.
+  - **Linux (`x86_64` & `arm64`/`aarch64`)**: Pure-Go system tray app using D-Bus StatusNotifierItem (`org.kde.StatusNotifierWatcher`), portable `.tar.gz`, and single-file `.AppImage` bundles.
 - **One-Click Service Lifecycle**:
-  - **Start Service (`⌘S`)**: Initializes an isolated PostgreSQL 16 cluster with SCRAM-SHA-256 authentication (`0600` local credentials), creates the `bitmagnet` database, and launches `bitmagnet worker run --all`.
-  - **Stop Service (`⌘X`) & Clean Exit (`⌘Q`)**: Gracefully terminates BitMagnet (`SIGTERM` with fallback) and cleanly shuts down PostgreSQL (`pg_ctl stop -m fast`). Also handles `SIGTERM`/`SIGINT` and prevents duplicate app instances.
+  - **Start Service**: Initializes an isolated PostgreSQL 16.16 cluster with SCRAM-SHA-256 authentication (`0600` local credentials), creates the `bitmagnet` database, and launches `bitmagnet worker run --all`.
+  - **Stop Service & Clean Exit**: Gracefully shuts down BitMagnet first and then stops PostgreSQL (`pg_ctl stop -m fast`). Prevents duplicate app instances via native OS locking (`flock` on macOS/Linux, named Mutex on Windows).
 - **Live Telemetry & Dynamic Port Selection**:
-  - Polls BitMagnet's GraphQL health and search endpoints to show live **indexed torrent count**, **DHT status** (`Active`, `Bootstrapping…`, `Inactive`, `Degraded`), **Web UI** address, and **DHT port** in the menu.
-  - Automatically selects fallback ports if `55432` (PostgreSQL), `3333` (HTTP/GraphQL), or `3334` (DHT TCP/UDP) are already in use.
+  - Polls BitMagnet's GraphQL health and search endpoints to display **indexed torrent count**, **DHT status** (`Active`, `Bootstrapping…`, `Inactive`, `Degraded`), **Web UI** URL, and **DHT port**.
+  - Automatically falls back to open local ports if `55432` (PostgreSQL), `3333` (HTTP/GraphQL), or `3334` (DHT TCP/UDP) are already occupied.
 - **Convenience Controls**:
-  - **Open Web UI… (`⌘O`)** in your default browser (`http://127.0.0.1:3333` by default)
-  - **Start Service on Launch** toggle (persisted in `UserDefaults`)
-  - **Open Logs Folder… (`⌘L`)** & **Open Data Folder…** shortcuts
-- **Zero External Runtime Dependencies**:
-  - Universal (`arm64` + `x86_64`) `bitmagnet` binary built with `CGO_ENABLED=0`
-  - Universal (`arm64` + `x86_64`) PostgreSQL 16.16 binaries (`postgres`, `initdb`, `pg_ctl`, `pg_isready`, `psql`, `createdb`, `pg_dump`, `pg_restore`) + `pg_trgm`, `btree_gin`, and `plpgsql` extensions linked strictly against macOS system libraries and bundled `@executable_path/../lib/libpq.5.dylib` (`minos 13.0`).
+  - **Open Web UI…** in your default browser (`http://127.0.0.1:3333` by default)
+  - **Start Service on Launch** toggle (persisted in `UserDefaults` on macOS, `settings.json` on Windows/Linux)
+  - **Open Logs Folder…** & **Open Data Folder…** shortcuts
+- **Self-Contained PostgreSQL 16.16 + Extensions**:
+  - Bundles `postgres`, `initdb`, `pg_ctl`, `pg_isready`, `psql`, `createdb`, `pg_dump`, `pg_restore`, `libpq`, and extensions (`pg_trgm`, `btree_gin`, `plpgsql`) compiled directly from PostgreSQL `16.16` source:
+    - macOS: universal (`arm64` + `x86_64`) against system libs & `@executable_path/../lib/libpq.5.dylib`
+    - Windows: native UCRT via `llvm-mingw` (`x64` & `arm64`, zero external DLLs outside bundled `LIBPQ.dll`)
+    - Linux: Ubuntu 22.04 (`glibc 2.35+`) baseline with `$ORIGIN` RPATH relocation
 
 ---
 
-## Installation (Pre-built Release)
+## Installation (Pre-built Releases)
 
-1. Download `BitMagnetBar-macos-universal.zip` from the [Releases](https://github.com/drealph90/BitMagnetBar/releases) page (and optionally verify its checksum with `shasum -a 256 -c BitMagnetBar-macos-universal.zip.sha256`).
-2. Unzip and move `BitMagnetBar.app` into `/Applications`.
-3. Launch `BitMagnetBar.app` from Finder or Terminal:
+Download the archive or installer for your platform from the [Releases](https://github.com/drealph90/BitMagnetBar/releases) page (optional `.sha256` checksum files are published alongside every asset):
 
-```zsh
-open /Applications/BitMagnetBar.app
-```
+| Platform | Architecture | Package | Notes |
+| --- | --- | --- | --- |
+| macOS `13.0+` | Universal (`arm64` + `x86_64`) | `BitMagnetBar-macos-universal.zip` | Unzip and move `BitMagnetBar.app` to `/Applications` |
+| Windows `10+` | `x64` | `BitMagnetBar-Setup-x64.exe` | Per-user installer (Start Menu, Desktop, optional Startup, Uninstaller) |
+| Windows `10+` | `arm64` | `BitMagnetBar-Setup-arm64.exe` | Per-user installer for Windows on ARM |
+| Windows `10+` | `x64` / `arm64` | `BitMagnetBar-windows-{x64,arm64}.zip` | Portable zip; extract and run `BitMagnetBar.exe` |
+| Linux | `x86_64` | `BitMagnetBar-linux-x86_64.AppImage` | `chmod +x` and run directly (FUSE2/3 or `--appimage-extract-and-run`) |
+| Linux | `arm64` / `aarch64` | `BitMagnetBar-linux-aarch64.AppImage` | `chmod +x` and run directly on ARM64 Linux |
+| Linux | `x86_64` / `arm64` | `BitMagnetBar-linux-{x86_64,arm64}.tar.gz` | Extract `tar -xzf ...` and run `./BitMagnetBar/BitMagnetBar` |
 
-> **Note on Gatekeeper:** Pre-built releases are ad-hoc signed without an Apple Developer ID certificate. If macOS blocks launching `BitMagnetBar.app` after downloading, either **Right-click → Open** in Finder, or remove the quarantine attribute in Terminal:
->
-> ```zsh
-> xattr -cr /Applications/BitMagnetBar.app
-> ```
+### Platform Notes
+
+- **macOS Gatekeeper:** Pre-built releases are ad-hoc signed without an Apple Developer ID certificate. If macOS blocks launching `BitMagnetBar.app`, either **Right-click → Open** in Finder or clear quarantine in Terminal:
+
+  ```zsh
+  xattr -cr /Applications/BitMagnetBar.app
+  ```
+
+- **Windows SmartScreen:** Pre-built `.exe` binaries are unsigned; choose **More info → Run anyway** if Windows Defender SmartScreen prompts on first launch. The installer installs per-user under `%LOCALAPPDATA%\Programs\BitMagnetBar` (no administrator privileges required), and uninstalling preserves your crawler database under `%LOCALAPPDATA%\BitMagnetBar`.
+- **Linux System Tray:** BitMagnetBar uses standard StatusNotifierItem (`org.kde.StatusNotifierWatcher`) over session D-Bus (built into KDE Plasma, XFCE, MATE, Cinnamon, LXQt, Waybar, etc.; on stock GNOME, enable the AppIndicator/KStatusNotifierItem extension).
 
 ---
 
 ## Building from Source
 
-### Prerequisites
+All build scripts automatically download and SHA-256 verify upstream PostgreSQL `16.16`, shallow-clone `bitmagnet` (`v0.10.1-beta.1`), and fetch AppImage tools (on Linux) into `vendor/`.
 
-- macOS 13.0+ with **Xcode Command Line Tools** (`xcode-select --install`)
-- **Go 1.23.6+** (`brew install go` or official installer)
-- Standard tools: `git`, `curl`, `shasum`, `tar`
+### macOS (`BitMagnetBar.app`)
 
-### Build
+**Prerequisites:** macOS 13.0+ with Xcode Command Line Tools (`xcode-select --install`), Go 1.23.6+, `git`, `curl`, `shasum`, `tar`.
 
 ```zsh
 git clone https://github.com/drealph90/BitMagnetBar.git
@@ -64,24 +76,49 @@ cd BitMagnetBar
 ./build.sh
 ```
 
-What `./build.sh` does:
-1. Downloads and SHA-256 verifies PostgreSQL `16.16` and shallow-clones `bitmagnet` (`v0.10.1-beta.1`) into `vendor/` if not already present.
-2. Cross-compiles universal (`arm64` + `x86_64`) PostgreSQL 16.16 + `pg_trgm` / `btree_gin` extensions, rewriting install names to `@executable_path/../lib/libpq.5.dylib` / `@loader_path/../libpq.5.dylib`.
-3. Cross-compiles universal (`arm64` + `x86_64`) `bitmagnet` (`CGO_ENABLED=0`).
-4. Generates `AppIcon.icns` via [scripts/make_icon.swift](scripts/make_icon.swift).
-5. Compiles the Swift/AppKit menu bar app, assembles `BitMagnetBar.app`, ad-hoc signs all bundled binaries inside-out, and verifies self-contained library linkage via `otool -L` and `codesign --verify`.
+Pass `./build.sh --clean` to discard cached `build/` artifacts before rebuilding.
 
-To force a clean rebuild (clearing cached `build/` artifacts):
+### Windows (`BitMagnetBar-windows-{x64,arm64}.zip` & `Setup-{x64,arm64}.exe`)
 
-```zsh
-./build.sh --clean
+**Prerequisites (macOS or Linux host):** **Go 1.27+**, **Docker** (used for `mstorsjo/llvm-mingw`), **NSIS (`makensis`)**, `zip`, `git`, `curl`, `tar`.
+
+```bash
+./scripts/build_windows.sh
+```
+
+Useful flags: `--arch x64`, `--arch arm64`, `--no-installer` (portable `.zip` only), `--clean`, `--version 1.1.0`.
+
+### Linux (`BitMagnetBar-linux-{x86_64,arm64}.tar.gz` & `.AppImage`)
+
+**Prerequisites (macOS or Linux host):** **Go 1.27+**, **Docker** (`ubuntu:22.04` build container for `glibc 2.35` baseline; on x86_64 hosts building `arm64`, register QEMU binfmt support), `git`, `curl`, `tar`.
+
+```bash
+./scripts/build_linux.sh
+```
+
+Useful flags: `--arch x86_64`, `--arch arm64`, `--no-appimage` (`.tar.gz` only), `--clean`, `--version 1.1.0`.
+
+### Running Go Unit Tests
+
+```bash
+cd tray
+go vet ./...
+go test -v ./...
 ```
 
 ---
 
 ## Data, Logs & Configuration
 
-All runtime state is stored per-user under `~/Library/Application Support/BitMagnetBar/`:
+Runtime state is stored strictly per-user and isolated from any system PostgreSQL installation:
+
+| OS | Default Data Directory | PostgreSQL IPC |
+| --- | --- | --- |
+| **macOS** | `~/Library/Application Support/BitMagnetBar/` | TCP `127.0.0.1` + Unix socket `/tmp/bmb-pg-<uid>` |
+| **Windows** | `%LOCALAPPDATA%\BitMagnetBar\` | TCP `127.0.0.1` loopback |
+| **Linux** | `~/.local/share/BitMagnetBar/` (or `$XDG_DATA_HOME/BitMagnetBar/`) | TCP `127.0.0.1` + Unix socket `/tmp/bmb-pg-<uid>` |
+
+Inside the data directory:
 
 | Path | Purpose |
 | --- | --- |
@@ -91,13 +128,12 @@ All runtime state is stored per-user under `~/Library/Application Support/BitMag
 | `logs/postgres.log` | PostgreSQL server log (auto-rotated) |
 | `logs/bitmagnet.log` | BitMagnet crawler & HTTP server log (auto-rotated) |
 | `db-credentials` | Randomly generated local PostgreSQL password (`0600`) |
+| `settings.json` | Persisted tray preferences on Windows & Linux |
 
-Unix domain sockets for PostgreSQL are placed under `/tmp/bmb-pg-<uid>` (`0700`).
-
-You can override the data directory location for testing or isolation by setting `BITMAGNETBAR_DATA_DIR`:
+Override the data directory on any platform with `BITMAGNETBAR_DATA_DIR`:
 
 ```zsh
-BITMAGNETBAR_DATA_DIR=/tmp/bitmagnet-test open BitMagnetBar.app
+BITMAGNETBAR_DATA_DIR=/tmp/bitmagnet-test ./BitMagnetBar
 ```
 
 ---
@@ -106,20 +142,30 @@ BITMAGNETBAR_DATA_DIR=/tmp/bitmagnet-test open BitMagnetBar.app
 
 ```text
 BitMagnetBar/
-├── app/
-│   ├── Info.plist               # App bundle metadata & ATS local networking settings
-│   ├── ServiceManager.swift     # PostgreSQL & BitMagnet lifecycle, ports, and GraphQL polling
-│   ├── StatusBarController.swift# NSStatusItem menu UI & dynamic vector status bar icon
-│   ├── AppDelegate.swift        # App startup, duplicate-instance guard, signal handling
-│   └── main.swift               # NSApplication entry point (.accessory policy)
+├── app/                         # macOS Swift/AppKit menu bar application
+│   ├── Info.plist
+│   ├── ServiceManager.swift
+│   ├── StatusBarController.swift
+│   ├── AppDelegate.swift
+│   └── main.swift
+├── tray/                        # Pure-Go Windows & Linux tray application (CGO_ENABLED=0)
+│   ├── go.mod / go.sum
+│   ├── cmd/bitmagnetbar/        # Tray UI, lifecycle manager & OS-specific backends
+│   ├── cmd/genicon/             # Multi-res .ico, 256px .png & Windows .syso generator
+│   └── internal/appicon/        # Procedural vector magnet/glyph rasterizer
+├── packaging/
+│   ├── linux/                   # AppRun launcher & XDG bitmagnetbar.desktop entry
+│   └── windows/installer.nsi    # Per-user NSIS installer & uninstaller script
 ├── scripts/
-│   └── make_icon.swift          # Procedural 1024px–16px AppIcon.icns generator
+│   ├── make_icon.swift          # macOS AppIcon.icns generator
+│   ├── build_windows.sh         # Windows x64/arm64 cross-build & NSIS packaging script
+│   └── build_linux.sh           # Linux x86_64/arm64 cross-build & AppImage packaging script
 ├── .github/workflows/
-│   ├── ci.yml                   # Fast Swift compilation, Info.plist & zsh syntax check
-│   └── release.yml              # Full universal .app build & GitHub Release packaging
+│   ├── ci.yml                   # Swift lint/build + Go vet/test, cross-compile & NSIS/desktop checks
+│   └── release.yml              # Parallel macOS, Windows & Linux builds + GitHub Release upload
 ├── build.sh                     # Self-contained universal macOS .app build script
 ├── LICENSE                      # MIT License (BitMagnetBar)
-└── THIRD_PARTY_NOTICES.md       # Licenses for bundled PostgreSQL 16 & bitmagnet
+└── THIRD_PARTY_NOTICES.md       # Licenses for bundled PostgreSQL 16, bitmagnet & Go/packaging components
 ```
 
 ---
@@ -127,4 +173,4 @@ BitMagnetBar/
 ## License & Acknowledgments
 
 - **BitMagnetBar** is licensed under the [MIT License](LICENSE).
-- Built with and bundles **[bitmagnet](https://github.com/bitmagnet-io/bitmagnet)** (MIT License) and **[PostgreSQL](https://www.postgresql.org/)** (PostgreSQL License). See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for full license texts.
+- Built with and bundles **[bitmagnet](https://github.com/bitmagnet-io/bitmagnet)** (MIT License), **[PostgreSQL](https://www.postgresql.org/)** (PostgreSQL License), and pure-Go system tray/packaging libraries listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

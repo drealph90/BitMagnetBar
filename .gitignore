@@ -9,6 +9,10 @@ dist/
 *.dmg
 *.zip
 *.tar.gz
+*.AppImage
+*.exe
+*.ico
+*.syso
 *.sha256
 *.icns
 *.log

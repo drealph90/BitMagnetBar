@@ -8,7 +8,7 @@ on:
 
 jobs:
   swift-and-lint:
-    name: Build Swift App & Lint
+    name: Build macOS Swift App & Lint
     runs-on: macos-15
 
     steps:
@@ -66,3 +66,80 @@ jobs:
             -output /tmp/bmb-ci/BitMagnetBar
 
           lipo -info /tmp/bmb-ci/BitMagnetBar
+
+  go-tray-and-packaging:
+    name: Test Go Tray, Cross-Build & Packaging Checks
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.x'
+          cache-dependency-path: tray/go.sum
+
+      - name: Install Linux & Windows packaging linters
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends desktop-file-utils nsis
+
+      - name: Validate shell scripts and desktop entry
+        run: |
+          bash -n scripts/build_windows.sh
+          bash -n scripts/build_linux.sh
+          sh -n packaging/linux/AppRun
+          desktop-file-validate packaging/linux/bitmagnetbar.desktop
+
+      - name: Vet and test Go tray workspace
+        working-directory: tray
+        run: |
+          go vet ./...
+          go test -v ./...
+
+      - name: Cross-compile Windows & Linux tray binaries + NSIS smoke check
+        run: |
+          mkdir -p /tmp/bmb-go-ci/stage/bin /tmp/bmb-go-ci/stage/postgres/bin
+          (
+            cd tray
+            go run -mod=readonly ./cmd/genicon \
+              -ico /tmp/bmb-go-ci/AppIcon.ico \
+              -png /tmp/bmb-go-ci/bitmagnetbar-256.png \
+              -syso-dir ./cmd/bitmagnetbar \
+              -syso-arches amd64,arm64 \
+              -version 1.1.0.0
+
+            CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -mod=readonly \
+              -ldflags "-H windowsgui -s -w" \
+              -o /tmp/bmb-go-ci/stage/BitMagnetBar.exe ./cmd/bitmagnetbar
+            CGO_ENABLED=0 GOOS=windows GOARCH=arm64 go build -mod=readonly \
+              -ldflags "-H windowsgui -s -w" \
+              -o /tmp/bmb-go-ci/BitMagnetBar-arm64.exe ./cmd/bitmagnetbar
+
+            rm -f ./cmd/bitmagnetbar/rsrc_windows_*.syso
+
+            CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -mod=readonly \
+              -ldflags "-s -w" \
+              -o /tmp/bmb-go-ci/BitMagnetBar-linux-amd64 ./cmd/bitmagnetbar
+            CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -mod=readonly \
+              -ldflags "-s -w" \
+              -o /tmp/bmb-go-ci/BitMagnetBar-linux-arm64 ./cmd/bitmagnetbar
+          )
+
+          cp LICENSE THIRD_PARTY_NOTICES.md README.md /tmp/bmb-go-ci/stage/
+          : > /tmp/bmb-go-ci/stage/bin/bitmagnet.exe
+          : > /tmp/bmb-go-ci/stage/postgres/bin/postgres.exe
+
+          makensis -WX -V2 \
+            -DSTAGING_DIR=/tmp/bmb-go-ci/stage \
+            -DOUTFILE=/tmp/bmb-go-ci/BitMagnetBar-Setup-smoke.exe \
+            -DICON_FILE=/tmp/bmb-go-ci/AppIcon.ico \
+            -DLICENSE_FILE="$PWD/LICENSE" \
+            -DAPP_VERSION=1.1.0 \
+            -DAPP_VERSION_QUAD=1.1.0.0 \
+            -DTARGET_ARCH=x64 \
+            packaging/windows/installer.nsi
+
+          ls -lh /tmp/bmb-go-ci
