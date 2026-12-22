@@ -1,0 +1,25 @@
+# macOS metadata
+.DS_Store
+._*
+
+# Build outputs & packaged artifacts
+build/
+dist/
+*.app/
+*.dmg
+*.zip
+*.tar.gz
+*.sha256
+*.icns
+*.log
+
+# Vendored sources (automatically downloaded and verified by build.sh)
+vendor/
+
+# Swift / Xcode / Editor files
+.swiftpm/
+*.xcodeproj/
+*.xcworkspace/
+xcuserdata/
+.vscode/
+.idea/

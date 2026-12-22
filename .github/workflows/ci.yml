@@ -1,0 +1,68 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  swift-and-lint:
+    name: Build Swift App & Lint
+    runs-on: macos-15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Validate Info.plist and shell script syntax
+        run: |
+          plutil -lint app/Info.plist
+          zsh -n build.sh
+
+      - name: Build universal Swift binary and generate icon
+        run: |
+          mkdir -p /tmp/bmb-ci/ModuleCache
+          HOST_ARCH="$(uname -m)"
+
+          swiftc -O -warnings-as-errors \
+            -target "${HOST_ARCH}-apple-macosx13.0" \
+            -module-cache-path /tmp/bmb-ci/ModuleCache \
+            -Xcc -fmodules-cache-path=/tmp/bmb-ci/ModuleCache \
+            -framework AppKit \
+            -framework CoreGraphics \
+            scripts/make_icon.swift \
+            -o /tmp/bmb-ci/make_icon
+          /tmp/bmb-ci/make_icon /tmp/bmb-ci/AppIcon.icns
+
+          SWIFT_SOURCES=(
+            app/ServiceManager.swift
+            app/StatusBarController.swift
+            app/AppDelegate.swift
+            app/main.swift
+          )
+
+          swiftc -O -warnings-as-errors \
+            -target arm64-apple-macosx13.0 \
+            -module-cache-path /tmp/bmb-ci/ModuleCache \
+            -Xcc -fmodules-cache-path=/tmp/bmb-ci/ModuleCache \
+            -framework AppKit \
+            -framework Security \
+            "${SWIFT_SOURCES[@]}" \
+            -o /tmp/bmb-ci/BitMagnetBar-arm64
+
+          swiftc -O -warnings-as-errors \
+            -target x86_64-apple-macosx13.0 \
+            -module-cache-path /tmp/bmb-ci/ModuleCache \
+            -Xcc -fmodules-cache-path=/tmp/bmb-ci/ModuleCache \
+            -framework AppKit \
+            -framework Security \
+            "${SWIFT_SOURCES[@]}" \
+            -o /tmp/bmb-ci/BitMagnetBar-x86_64
+
+          lipo -create \
+            /tmp/bmb-ci/BitMagnetBar-arm64 \
+            /tmp/bmb-ci/BitMagnetBar-x86_64 \
+            -output /tmp/bmb-ci/BitMagnetBar
+
+          lipo -info /tmp/bmb-ci/BitMagnetBar

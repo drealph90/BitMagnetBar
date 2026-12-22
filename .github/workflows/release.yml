@@ -1,0 +1,56 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag name (e.g. v1.0.0)'
+        required: true
+        default: 'v1.0.0'
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    name: Build Universal BitMagnetBar.app
+    runs-on: macos-15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.24'
+
+      - name: Ensure Rosetta 2 is available for x86_64 configure checks
+        if: runner.arch == 'ARM64'
+        run: |
+          if ! /usr/bin/pgrep -q oahd; then
+            softwareupdate --install-rosetta --agree-to-license || true
+          fi
+
+      - name: Build self-contained universal bundle
+        run: ./build.sh
+
+      - name: Package release archive and checksum
+        run: |
+          mkdir -p dist
+          ditto -c -k --sequesterRsrc --keepParent BitMagnetBar.app dist/BitMagnetBar-macos-universal.zip
+          (cd dist && shasum -a 256 BitMagnetBar-macos-universal.zip > BitMagnetBar-macos-universal.zip.sha256)
+          ls -lh dist
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.tag || github.ref_name }}
+          name: BitMagnetBar ${{ inputs.tag || github.ref_name }}
+          generate_release_notes: true
+          files: |
+            dist/BitMagnetBar-macos-universal.zip
+            dist/BitMagnetBar-macos-universal.zip.sha256
